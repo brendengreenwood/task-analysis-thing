@@ -49,7 +49,7 @@ app.post('/sessions/:sessionId/staged-extractions', async (c) => {
 
     // Get session to find projectId
     const session = await db.query.sessions.findFirst({
-      where: eq(stagedExtractions.sessionId, sessionId),
+      where: eq(sessions.id, sessionId),
     });
 
     if (!session) {
