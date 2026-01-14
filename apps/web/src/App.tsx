@@ -9,6 +9,8 @@ import { PersonaDetail } from './pages/PersonaDetail';
 import { Sessions } from './pages/Sessions';
 import { SessionDetail } from './pages/SessionDetail';
 import { Insights } from './pages/Insights';
+import { ResearchRounds } from './pages/ResearchRounds';
+import { ResearchRoundDetail } from './pages/ResearchRoundDetail';
 import { useStore } from './store/useStore';
 import { ChatContextProvider } from './contexts/ChatContext';
 
@@ -31,6 +33,8 @@ function App() {
           <Route path="/projects/:projectId/sessions" element={<Sessions />} />
           <Route path="/projects/:projectId/sessions/:sessionId" element={<SessionDetail />} />
           <Route path="/projects/:projectId/insights" element={<Insights />} />
+          <Route path="/projects/:projectId/research-rounds" element={<ResearchRounds />} />
+          <Route path="/projects/:projectId/research-rounds/:roundId" element={<ResearchRoundDetail />} />
         </Routes>
       </Layout>
     </ChatContextProvider>

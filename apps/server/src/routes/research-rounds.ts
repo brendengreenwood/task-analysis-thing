@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { db } from '../db/index';
 import { researchRounds, sessionRounds, sessions, stagedExtractions } from '../db/schema';
 import { eq, and } from 'drizzle-orm';
+import { synthesizeExtractions } from '../lib/synthesis';
 
 const app = new Hono();
 
@@ -204,6 +205,41 @@ app.delete('/:roundId/sessions/:sessionId', async (c) => {
   } catch (error) {
     console.error('Error unlinking session from round:', error);
     return c.json({ error: 'Failed to unlink session from round' }, 500);
+  }
+});
+
+// GET /api/research-rounds/:roundId/synthesis - Run synthesis to find patterns
+app.get('/:roundId/synthesis', async (c) => {
+  try {
+    const roundId = c.req.param('roundId');
+
+    // Get all pending staged extractions for this round
+    const extractions = await db
+      .select()
+      .from(stagedExtractions)
+      .where(
+        and(
+          eq(stagedExtractions.roundId, roundId),
+          eq(stagedExtractions.status, 'pending')
+        )
+      )
+      .all();
+
+    if (extractions.length === 0) {
+      return c.json({ patterns: [], message: 'No pending extractions to synthesize' });
+    }
+
+    // Run synthesis algorithm
+    const patterns = synthesizeExtractions(extractions);
+
+    return c.json({
+      patterns,
+      totalExtractions: extractions.length,
+      roundId,
+    });
+  } catch (error) {
+    console.error('Error synthesizing round:', error);
+    return c.json({ error: 'Failed to synthesize round' }, 500);
   }
 });
 

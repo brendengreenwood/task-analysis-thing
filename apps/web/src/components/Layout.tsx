@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { LayoutGrid, HelpCircle, Plus, ChevronLeft, ChevronRight, Users, Calendar, Lightbulb, Workflow, Home } from 'lucide-react';
+import { LayoutGrid, HelpCircle, Plus, ChevronLeft, ChevronRight, Users, Calendar, Lightbulb, Workflow, Home, Sparkles } from 'lucide-react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { HelpModal } from './HelpModal';
 import { AddItemForm } from './AddItemForm';
@@ -187,6 +187,21 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
                   isSidebarCollapsed ? 'hidden' : 'block'
                 }`}>
                   insights
+                </span>
+              </Link>
+
+              <Link
+                to={`/projects/${projectId}/research-rounds`}
+                className={`flex items-center px-3 py-1.5 text-sm hover:bg-zinc-900 transition-colors ${
+                  location.pathname.startsWith(`/projects/${projectId}/research-rounds`) ? 'text-zinc-200 bg-zinc-900' : 'text-zinc-500'
+                } ${isSidebarCollapsed ? 'justify-center' : ''}`}
+                title="Research Rounds"
+              >
+                <Sparkles className="w-4 h-4 flex-shrink-0" />
+                <span className={`ml-2 transition-opacity duration-200 ${
+                  isSidebarCollapsed ? 'hidden' : 'block'
+                }`}>
+                  research rounds
                 </span>
               </Link>
 
