@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { CheckCircle, ChevronDown, ChevronRight, X } from 'lucide-react';
+import { CheckCircle, ChevronDown, ChevronRight, Eye } from 'lucide-react';
 import { useStagedExtractionStore } from '../../store/stagedExtractionStore';
+import { DiffPreview } from '../DiffPreview';
 
 interface Pattern {
   id: string;
@@ -22,7 +23,16 @@ interface SynthesisViewProps {
 
 export const SynthesisView: React.FC<SynthesisViewProps> = ({ patterns, roundId, onRefresh }) => {
   const [expandedPatterns, setExpandedPatterns] = useState<Set<string>>(new Set());
-  const { promoteExtraction } = useStagedExtractionStore();
+  const [showDiffPreview, setShowDiffPreview] = useState(false);
+  const [previewExtractions, setPreviewExtractions] = useState<any[]>([]);
+  const [currentPattern, setCurrentPattern] = useState<Pattern | null>(null);
+  const [editingExtractionId, setEditingExtractionId] = useState<string | null>(null);
+  const [editData, setEditData] = useState<any>(null);
+  const { promoteExtraction, extractions, fetchExtractionsByRound, updateExtraction } = useStagedExtractionStore();
+
+  React.useEffect(() => {
+    fetchExtractionsByRound(roundId);
+  }, [roundId, fetchExtractionsByRound]);
 
   const togglePattern = (patternId: string) => {
     const newExpanded = new Set(expandedPatterns);
@@ -34,17 +44,54 @@ export const SynthesisView: React.FC<SynthesisViewProps> = ({ patterns, roundId,
     setExpandedPatterns(newExpanded);
   };
 
-  const handlePromotePattern = async (pattern: Pattern) => {
+  const handlePreviewPattern = (pattern: Pattern) => {
+    // Get the actual extraction objects from the store
+    const patternExtractions = extractions.filter(e =>
+      pattern.extractionIds.includes(e.id)
+    );
+    setPreviewExtractions(patternExtractions);
+    setCurrentPattern(pattern);
+    setShowDiffPreview(true);
+  };
+
+  const handleConfirmPromotion = async () => {
+    if (!currentPattern) return;
+
     try {
       // Promote all extractions in this pattern
-      for (const extractionId of pattern.extractionIds) {
+      for (const extractionId of currentPattern.extractionIds) {
         await promoteExtraction(extractionId);
       }
+
+      setShowDiffPreview(false);
+      setCurrentPattern(null);
+      setPreviewExtractions([]);
 
       // Refresh to update UI
       onRefresh();
     } catch (error) {
       console.error('Failed to promote pattern:', error);
+    }
+  };
+
+  const handleEditExtraction = (extraction: any) => {
+    setEditingExtractionId(extraction.id);
+    setEditData({ ...extraction.data });
+  };
+
+  const handleCancelEdit = () => {
+    setEditingExtractionId(null);
+    setEditData(null);
+  };
+
+  const handleSaveEdit = async (extractionId: string) => {
+    try {
+      await updateExtraction(extractionId, { data: editData });
+      setEditingExtractionId(null);
+      setEditData(null);
+      await fetchExtractionsByRound(roundId); // Refresh extractions
+    } catch (error) {
+      console.error('Failed to update extraction:', error);
     }
   };
 
@@ -110,12 +157,12 @@ export const SynthesisView: React.FC<SynthesisViewProps> = ({ patterns, roundId,
             <button
               onClick={(e) => {
                 e.stopPropagation();
-                handlePromotePattern(pattern);
+                handlePreviewPattern(pattern);
               }}
               className="flex items-center gap-1 px-3 py-1 bg-green-600/20 text-green-300 border border-green-500/30 hover:bg-green-600/30 text-xs transition-colors"
             >
-              <CheckCircle className="w-3 h-3" />
-              promote all
+              <Eye className="w-3 h-3" />
+              review & promote
             </button>
           </div>
         </div>
@@ -180,6 +227,88 @@ export const SynthesisView: React.FC<SynthesisViewProps> = ({ patterns, roundId,
                     {pattern.synthesizedData.value}
                   </div>
                 )}
+              </div>
+            </div>
+
+            <div className="mb-3">
+              <h4 className="text-xs font-medium text-zinc-400 mb-2">
+                individual extractions ({pattern.extractionIds.length}):
+              </h4>
+              <div className="space-y-2">
+                {extractions
+                  .filter((e) => pattern.extractionIds.includes(e.id))
+                  .map((extraction) => {
+                    const isEditing = editingExtractionId === extraction.id;
+                    return (
+                      <div
+                        key={extraction.id}
+                        className="p-2 bg-zinc-800 border border-zinc-700 text-xs"
+                      >
+                        {isEditing ? (
+                          <div className="space-y-2">
+                            {pattern.type === 'insight' && (
+                              <>
+                                <textarea
+                                  value={editData.content || ''}
+                                  onChange={(e) =>
+                                    setEditData({ ...editData, content: e.target.value })
+                                  }
+                                  className="w-full bg-zinc-900 border border-zinc-600 px-2 py-1 text-xs text-zinc-200 focus:outline-none focus:border-zinc-500 resize-none"
+                                  rows={2}
+                                />
+                                <div className="flex gap-2">
+                                  <select
+                                    value={editData.severity || 'low'}
+                                    onChange={(e) =>
+                                      setEditData({ ...editData, severity: e.target.value })
+                                    }
+                                    className="bg-zinc-900 border border-zinc-600 px-2 py-1 text-xs text-zinc-200"
+                                  >
+                                    <option value="low">low</option>
+                                    <option value="medium">medium</option>
+                                    <option value="high">high</option>
+                                    <option value="critical">critical</option>
+                                  </select>
+                                  <button
+                                    onClick={() => handleSaveEdit(extraction.id)}
+                                    className="px-2 py-1 bg-blue-600 hover:bg-blue-700 text-white text-xs"
+                                  >
+                                    save
+                                  </button>
+                                  <button
+                                    onClick={handleCancelEdit}
+                                    className="px-2 py-1 bg-zinc-700 hover:bg-zinc-600 text-zinc-300 text-xs"
+                                  >
+                                    cancel
+                                  </button>
+                                </div>
+                              </>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="flex items-start justify-between">
+                            <div className="flex-1">
+                              {pattern.type === 'insight' && (
+                                <p className="text-zinc-300">{extraction.data.content}</p>
+                              )}
+                              {pattern.type === 'workflow' && (
+                                <p className="text-zinc-300">{extraction.data.activityName}</p>
+                              )}
+                              {pattern.type === 'persona_update' && (
+                                <p className="text-zinc-300">{extraction.data.value}</p>
+                              )}
+                            </div>
+                            <button
+                              onClick={() => handleEditExtraction(extraction)}
+                              className="ml-2 px-2 py-0.5 text-blue-400 hover:text-blue-300 text-xs"
+                            >
+                              edit
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
               </div>
             </div>
 
@@ -253,6 +382,18 @@ export const SynthesisView: React.FC<SynthesisViewProps> = ({ patterns, roundId,
             try analyzing more sessions or adjusting synthesis settings
           </p>
         </div>
+      )}
+
+      {showDiffPreview && (
+        <DiffPreview
+          extractions={previewExtractions}
+          onClose={() => {
+            setShowDiffPreview(false);
+            setCurrentPattern(null);
+            setPreviewExtractions([]);
+          }}
+          onConfirm={handleConfirmPromotion}
+        />
       )}
     </div>
   );
