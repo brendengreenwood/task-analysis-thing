@@ -4,6 +4,7 @@ import { ChevronLeft, Calendar, Clock, User, Upload, FileText, MessageSquare, Qu
 import { InsightsSidebar } from '../components/sessions/InsightsSidebar';
 import { Breadcrumbs } from '../components/Breadcrumbs';
 import { useStore } from '../store/useStore';
+import { useChatContext } from '../contexts/ChatContext';
 
 type ContentMode = 'notes' | 'transcript';
 type InsightType = 'observation' | 'pattern' | 'quote' | 'pain_point';
@@ -25,7 +26,8 @@ interface SessionData {
 export const SessionDetail: React.FC = () => {
   const { projectId, sessionId } = useParams();
   const navigate = useNavigate();
-  const { projects } = useStore();
+  const { projects, setCurrentProject } = useStore();
+  const { setSessionMode, setSessionTranscript } = useChatContext();
 
   const [sessionData, setSessionData] = useState<SessionData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -47,8 +49,39 @@ export const SessionDetail: React.FC = () => {
       return;
     }
 
+    // Set current project in store
+    setCurrentProject(projectId);
+
     fetchSession();
-  }, [projectId, sessionId, navigate]);
+  }, [projectId, sessionId, navigate, setCurrentProject]);
+
+  // Update chat context when mode changes
+  useEffect(() => {
+    console.log('[SessionDetail] Setting session mode:', mode);
+    setSessionMode(mode);
+  }, [mode, setSessionMode]);
+
+  // Update chat context when transcript changes (only in transcript mode)
+  useEffect(() => {
+    if (mode === 'transcript') {
+      console.log('[SessionDetail] Setting transcript:', {
+        mode,
+        transcriptLength: transcript?.length,
+      });
+      setSessionTranscript(transcript);
+    } else {
+      console.log('[SessionDetail] Clearing transcript (mode is notes)');
+      setSessionTranscript(undefined);
+    }
+  }, [mode, transcript, setSessionTranscript]);
+
+  // Cleanup chat context on unmount
+  useEffect(() => {
+    return () => {
+      setSessionMode(undefined);
+      setSessionTranscript(undefined);
+    };
+  }, [setSessionMode, setSessionTranscript]);
 
   const fetchSession = async () => {
     try {

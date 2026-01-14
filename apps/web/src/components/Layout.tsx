@@ -15,7 +15,19 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isChatOpen, setIsChatOpen] = useState(false);
   const location = useLocation();
-  const { projectId } = useParams();
+  const params = useParams();
+
+  // Extract projectId from URL pathname if useParams doesn't work
+  const projectIdFromParams = params.projectId;
+  const projectIdFromPath = location.pathname.match(/^\/projects\/([^\/]+)/)?.[1];
+  const projectId = projectIdFromParams || projectIdFromPath;
+
+  console.log('[Layout] Route detection:', {
+    paramsProjectId: projectIdFromParams,
+    pathProjectId: projectIdFromPath,
+    finalProjectId: projectId,
+    pathname: location.pathname,
+  });
 
   // Check if we're inside a project
   const isInProject = location.pathname.startsWith('/projects/') && projectId;
@@ -217,7 +229,12 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
       </div>
 
       {/* Chat Sidebar */}
-      <ChatSidebar isOpen={isChatOpen} onToggle={() => setIsChatOpen(!isChatOpen)} />
+      <ChatSidebar
+        isOpen={isChatOpen}
+        onToggle={() => setIsChatOpen(!isChatOpen)}
+        agentId="research-assistant"
+        projectId={projectId}
+      />
 
       <HelpModal isOpen={isHelpModalOpen} onClose={() => setIsHelpModalOpen(false)} />
       

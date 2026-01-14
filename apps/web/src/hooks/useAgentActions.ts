@@ -1,5 +1,8 @@
 import { useCallback } from 'react';
 import { useStore } from '../store/useStore';
+import { useSessionStore } from '../store/sessionStore';
+import { useInsightStore } from '../store/insightStore';
+import { usePersonaStore } from '../store/personaStore';
 
 // Types for agent action payloads
 interface AddActivityPayload {
@@ -82,6 +85,63 @@ interface BulkAddPayload {
   items: BulkAddItem[];
 }
 
+interface CreateSessionPayload {
+  type: string;
+  participantName?: string;
+  date: string;
+  notes?: string;
+  personaId?: string;
+}
+
+interface CreateInsightPayload {
+  content: string;
+  type: string;
+  severity?: string;
+  linkedEntityType?: string;
+  linkedEntityId?: string;
+}
+
+interface CreatePersonaPayload {
+  name: string;
+  role?: string;
+  goals?: string;
+  frustrations?: string;
+}
+
+interface CreateActivityPayload {
+  name: string;
+  overview?: string;
+  personaIds?: string[];
+}
+
+interface CreateTaskPayload {
+  activityId: string;
+  name: string;
+  goal?: string;
+}
+
+interface CreateOperationPayload {
+  activityId: string;
+  taskId: string;
+  name: string;
+  detail?: string;
+}
+
+interface QueryPersonasPayload {
+  personas: any[];
+}
+
+interface QueryActivitiesPayload {
+  personaId?: string;
+  activities: any[];
+}
+
+interface QueryInsightsPayload {
+  keyword?: string;
+  type?: string;
+  insights: any[];
+}
+
 type AgentAction =
   | { action: 'addActivity'; payload: AddActivityPayload }
   | { action: 'addTask'; payload: AddTaskPayload }
@@ -93,6 +153,15 @@ type AgentAction =
   | { action: 'deleteTask'; payload: DeleteTaskPayload }
   | { action: 'deleteOperation'; payload: DeleteOperationPayload }
   | { action: 'bulkAdd'; payload: BulkAddPayload }
+  | { action: 'createSession'; payload: CreateSessionPayload }
+  | { action: 'createInsight'; payload: CreateInsightPayload }
+  | { action: 'createPersona'; payload: CreatePersonaPayload }
+  | { action: 'createActivity'; payload: CreateActivityPayload }
+  | { action: 'createTask'; payload: CreateTaskPayload }
+  | { action: 'createOperation'; payload: CreateOperationPayload }
+  | { action: 'queryPersonas'; payload: QueryPersonasPayload }
+  | { action: 'queryActivities'; payload: QueryActivitiesPayload }
+  | { action: 'queryInsights'; payload: QueryInsightsPayload }
   | { action: 'getContext'; context: unknown };
 
 export function useAgentActions() {
@@ -112,6 +181,10 @@ export function useAgentActions() {
     deleteTask,
     deleteOperation,
   } = useStore();
+
+  const { createSession } = useSessionStore();
+  const { createInsight, insights } = useInsightStore();
+  const { createPersona, personas, linkToActivity } = usePersonaStore();
 
   const getCurrentProject = useCallback(() => {
     if (!currentProjectId) return null;
@@ -410,6 +483,125 @@ export function useAgentActions() {
           return true;
         }
 
+        case 'createSession': {
+          const { type, participantName, date, notes, personaId } = actionData.payload;
+          // Parse date - if it's "today" or similar, convert to ISO
+          const sessionDate = date.toLowerCase() === 'today'
+            ? new Date()
+            : new Date(date);
+
+          createSession(projectId, {
+            type: type as any,
+            participantName,
+            date: sessionDate,
+            notes,
+            personaId,
+          });
+          return true;
+        }
+
+        case 'createInsight': {
+          const { content, type, severity, linkedEntityType, linkedEntityId } = actionData.payload;
+          createInsight(projectId, {
+            sessionId: null,
+            content,
+            type: type as any,
+            severity: severity as any,
+            linkedEntityType: linkedEntityType as any,
+            linkedEntityId: linkedEntityId || null,
+          });
+          return true;
+        }
+
+        case 'createPersona': {
+          const { name, role, goals, frustrations } = actionData.payload;
+          createPersona(projectId, {
+            name,
+            role: role || null,
+            description: null,
+            goals: goals ? goals.split('\n').filter(Boolean) : [],
+            frustrations: frustrations ? frustrations.split('\n').filter(Boolean) : [],
+            tools: [],
+            quote: null,
+          });
+          return true;
+        }
+
+        case 'createActivity': {
+          const { name, overview, personaIds } = actionData.payload;
+          addActivity(projectId, name);
+
+          // Get the newly created activity
+          const updatedProject = projects.find((p) => p.id === projectId);
+          const newActivity = updatedProject?.activities[updatedProject.activities.length - 1];
+
+          if (newActivity) {
+            if (overview) {
+              editActivityOverview(projectId, newActivity.id, overview);
+            }
+
+            // Link personas to activity
+            if (personaIds && personaIds.length > 0) {
+              personaIds.forEach((personaId) => {
+                linkToActivity(personaId, newActivity.id);
+              });
+            }
+          }
+          return true;
+        }
+
+        case 'createTask': {
+          const { activityId, name, goal } = actionData.payload;
+          addTask(projectId, activityId, name);
+
+          // Find the newly added task and update its goal if provided
+          if (goal) {
+            const updatedProject = projects.find((p) => p.id === projectId);
+            const activity = updatedProject?.activities.find((a) => a.id === activityId);
+            const newTask = activity?.tasks[activity.tasks.length - 1];
+            if (newTask) {
+              editTaskGoal(projectId, activityId, newTask.id, goal);
+            }
+          }
+          return true;
+        }
+
+        case 'createOperation': {
+          const { activityId, taskId, name, detail } = actionData.payload;
+          addOperation(projectId, activityId, taskId, name);
+
+          // Find the newly added operation and update its detail if provided
+          if (detail) {
+            const updatedProject = projects.find((p) => p.id === projectId);
+            const activity = updatedProject?.activities.find((a) => a.id === activityId);
+            const task = activity?.tasks.find((t) => t.id === taskId);
+            const newOp = task?.operations[task.operations.length - 1];
+            if (newOp) {
+              editOperationDetail(projectId, activityId, taskId, newOp.id, detail);
+            }
+          }
+          return true;
+        }
+
+        case 'queryPersonas': {
+          // Query tools don't modify state - they just signal the agent wants to see data
+          // The agent will see personas in the next context injection
+          console.log('[AGENT] Querying personas:', personas);
+          return true;
+        }
+
+        case 'queryActivities': {
+          const context = getProjectContext();
+          console.log('[AGENT] Querying activities:', context?.activities);
+          return true;
+        }
+
+        case 'queryInsights': {
+          const { keyword, type } = actionData.payload;
+          console.log('[AGENT] Querying insights:', { keyword, type, insights });
+          return true;
+        }
+
         default:
           console.warn('Unknown action:', actionData);
           return false;
@@ -430,6 +622,13 @@ export function useAgentActions() {
       deleteActivity,
       deleteTask,
       deleteOperation,
+      createSession,
+      createInsight,
+      insights,
+      createPersona,
+      personas,
+      linkToActivity,
+      getProjectContext,
     ]
   );
 

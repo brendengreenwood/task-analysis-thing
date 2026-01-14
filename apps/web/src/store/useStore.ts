@@ -121,12 +121,36 @@ export const useStore = create<State>((set, get) => ({
       const fullProject = await api.getProject(projectId);
       const transformedProject = transformProjectData(fullProject);
 
-      set((state) => ({
-        projects: state.projects.map(p =>
-          p.id === projectId ? transformedProject : p
-        ),
-        loading: false,
-      }));
+      set((state) => {
+        // Find existing project to preserve expansion states
+        const existingProject = state.projects.find(p => p.id === projectId);
+
+        // If project exists, merge expansion states
+        const mergedProject = existingProject ? {
+          ...transformedProject,
+          activities: transformedProject.activities.map(activity => {
+            const existingActivity = existingProject.activities.find(a => a.id === activity.id);
+            return {
+              ...activity,
+              expanded: existingActivity?.expanded ?? activity.expanded,
+              tasks: activity.tasks.map(task => {
+                const existingTask = existingActivity?.tasks.find(t => t.id === task.id);
+                return {
+                  ...task,
+                  expanded: existingTask?.expanded ?? task.expanded,
+                };
+              }),
+            };
+          }),
+        } : transformedProject;
+
+        return {
+          projects: state.projects.map(p =>
+            p.id === projectId ? mergedProject : p
+          ),
+          loading: false,
+        };
+      });
     } catch (error) {
       console.error('Failed to load project:', error);
       set({ loading: false });

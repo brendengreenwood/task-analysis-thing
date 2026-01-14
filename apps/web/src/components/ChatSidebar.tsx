@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { MastraClient } from '@mastra/client-js';
 import { MessageSquare, Send, X, Loader2 } from 'lucide-react';
 import { useAgentActions } from '../hooks/useAgentActions';
+import { useAgentContext } from '../hooks/useAgentContext';
+import { useChatContext } from '../contexts/ChatContext';
 
 interface ToolCall {
   toolName: string;
@@ -19,14 +21,28 @@ interface Message {
 interface ChatSidebarProps {
   isOpen: boolean;
   onToggle: () => void;
+  agentId?: string; // Which agent to use ('task-analysis-agent' | 'research-assistant')
+  projectId?: string;
 }
 
 const client = new MastraClient({
   baseUrl: import.meta.env.VITE_MASTRA_API_URL || 'http://localhost:4111',
 });
 
-export const ChatSidebar: React.FC<ChatSidebarProps> = ({ isOpen, onToggle }) => {
+export const ChatSidebar: React.FC<ChatSidebarProps> = ({
+  isOpen,
+  onToggle,
+  agentId = 'task-analysis-agent',
+  projectId,
+}) => {
   const { dispatchAction, getProjectContext, getCurrentProject } = useAgentActions();
+  const chatContext = useChatContext();
+  const agentContext = useAgentContext({
+    projectId,
+    sessionMode: chatContext.sessionMode,
+    sessionTranscript: chatContext.sessionTranscript,
+    personaActiveTab: chatContext.personaActiveTab,
+  });
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -38,25 +54,66 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({ isOpen, onToggle }) =>
 
   // Build context string to prepend to messages
   const buildContextString = () => {
-    const context = getProjectContext();
-    if (!context) return '';
+    console.log('[ChatSidebar] buildContextString called', {
+      hasProject: !!agentContext.currentProject,
+      sessionMode: chatContext.sessionMode,
+      hasTranscript: !!chatContext.sessionTranscript,
+      transcriptLength: chatContext.sessionTranscript?.length,
+      agentContext,
+    });
 
-    let contextStr = `\n\n[Current Project Context]\nProject: ${context.projectName} (ID: ${context.projectId})\n`;
+    if (!agentContext.currentProject) return '';
 
-    if (context.activities.length === 0) {
-      contextStr += 'Activities: None yet\n';
-    } else {
-      contextStr += 'Activities:\n';
-      for (const activity of context.activities) {
-        contextStr += `- ${activity.name} (ID: ${activity.id})${activity.overview ? `: ${activity.overview}` : ''}\n`;
-        for (const task of activity.tasks) {
-          contextStr += `  - Task: ${task.name} (ID: ${task.id})${task.goal ? `: ${task.goal}` : ''}\n`;
-          for (const op of task.operations) {
-            contextStr += `    - Op: ${op.name} (ID: ${op.id})${op.detail ? `: ${op.detail}` : ''}\n`;
+    let contextStr = `\n\n[Current Context]\n`;
+
+    // Project
+    contextStr += `Project: ${agentContext.currentProject.name} (ID: ${agentContext.currentProject.id})\n`;
+
+    // View
+    if (agentContext.currentView) {
+      contextStr += `View: ${agentContext.currentView}\n`;
+    }
+
+    // Current entity (persona or session)
+    if (agentContext.currentEntity) {
+      contextStr += `Current ${agentContext.currentEntity.type}: ${agentContext.currentEntity.name} (ID: ${agentContext.currentEntity.id})\n`;
+    }
+
+    // Tab if on detail page
+    if (agentContext.currentTab) {
+      contextStr += `Active Tab: ${agentContext.currentTab}\n`;
+    }
+
+    // Session mode
+    if (agentContext.currentSessionMode) {
+      contextStr += `Session Mode: ${agentContext.currentSessionMode}\n`;
+    }
+
+    // Transcript if available
+    if (agentContext.currentTranscript) {
+      contextStr += `\n[Session Transcript]\n${agentContext.currentTranscript}\n`;
+    }
+
+    // Project structure (activities/tasks/operations)
+    const projectContext = getProjectContext();
+    if (projectContext) {
+      contextStr += '\n[Project Structure]\n';
+      if (projectContext.activities.length === 0) {
+        contextStr += 'Activities: None yet\n';
+      } else {
+        contextStr += 'Activities:\n';
+        for (const activity of projectContext.activities) {
+          contextStr += `- ${activity.name} (ID: ${activity.id})${activity.overview ? `: ${activity.overview}` : ''}\n`;
+          for (const task of activity.tasks) {
+            contextStr += `  - Task: ${task.name} (ID: ${task.id})${task.goal ? `: ${task.goal}` : ''}\n`;
+            for (const op of task.operations) {
+              contextStr += `    - Op: ${op.name} (ID: ${op.id})${op.detail ? `: ${op.detail}` : ''}\n`;
+            }
           }
         }
       }
     }
+
     return contextStr;
   };
 
@@ -80,6 +137,13 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({ isOpen, onToggle }) =>
     const contextStr = buildContextString();
     const messageWithContext = userMessage + contextStr;
 
+    console.log('[ChatSidebar] Sending message', {
+      userMessage,
+      contextStr,
+      messageWithContext: messageWithContext.substring(0, 500) + '...',
+      fullLength: messageWithContext.length,
+    });
+
     // Add user message to UI (show without context)
     const userMsgId = Date.now().toString();
     setMessages(prev => [...prev, { id: userMsgId, role: 'user', content: userMessage }]);
@@ -88,7 +152,7 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({ isOpen, onToggle }) =>
     setError(null);
 
     try {
-      const agent = client.getAgent('task-analysis-agent');
+      const agent = client.getAgent(agentId);
       const response = await agent.stream({
         messages: [
           ...messages.map(m => ({
@@ -203,15 +267,38 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({ isOpen, onToggle }) =>
         </button>
       </div>
 
-      {/* Project context indicator */}
-      {currentProject ? (
+      {/* Context indicator */}
+      {agentContext.currentProject ? (
         <div className="px-4 py-2 bg-zinc-900 border-b border-zinc-700 text-xs">
           <span className="text-zinc-500">context: </span>
-          <span className="font-medium text-zinc-300">{currentProject.name}</span>
+          <span className="font-medium text-zinc-300">{agentContext.currentProject.name}</span>
+          {agentContext.currentEntity && (
+            <>
+              <span className="text-zinc-600 mx-1">→</span>
+              <span className="text-zinc-400">
+                {agentContext.currentEntity.type === 'persona' ? 'persona: ' : ''}
+                {agentContext.currentEntity.name}
+              </span>
+            </>
+          )}
+          {agentContext.currentSessionMode === 'transcript' && (
+            <>
+              <span className="text-zinc-600 mx-1">→</span>
+              <span className="text-blue-400">transcript</span>
+            </>
+          )}
+          {agentContext.currentTranscript && (
+            <>
+              <span className="text-zinc-600 mx-1">•</span>
+              <span className="text-green-400 text-xs">
+                {Math.round(agentContext.currentTranscript.length / 1000)}k chars
+              </span>
+            </>
+          )}
         </div>
       ) : (
         <div className="px-4 py-2 bg-zinc-900 border-b border-zinc-700 text-xs text-zinc-500">
-          select project first
+          loading project...
         </div>
       )}
 

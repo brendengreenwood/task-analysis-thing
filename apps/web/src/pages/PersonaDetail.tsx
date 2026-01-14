@@ -7,13 +7,15 @@ import { PersonaResearch } from '../components/persona-detail/PersonaResearch';
 import { PersonaInsights } from '../components/persona-detail/PersonaInsights';
 import { Breadcrumbs } from '../components/Breadcrumbs';
 import { useStore } from '../store/useStore';
+import { useChatContext } from '../contexts/ChatContext';
 
 type TabKey = 'overview' | 'workflows' | 'research' | 'insights' | 'mental-model';
 
 export const PersonaDetail: React.FC = () => {
   const { projectId, personaId } = useParams();
   const navigate = useNavigate();
-  const { projects } = useStore();
+  const { projects, setCurrentProject } = useStore();
+  const { setPersonaActiveTab } = useChatContext();
   const [activeTab, setActiveTab] = useState<TabKey>('overview');
   const [personaData, setPersonaData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -25,6 +27,9 @@ export const PersonaDetail: React.FC = () => {
       navigate('/');
       return;
     }
+
+    // Set current project in store
+    setCurrentProject(projectId);
 
     // Fetch full persona data
     const fetchPersona = async () => {
@@ -41,7 +46,19 @@ export const PersonaDetail: React.FC = () => {
     };
 
     fetchPersona();
-  }, [projectId, personaId, navigate]);
+  }, [projectId, personaId, navigate, setCurrentProject]);
+
+  // Update chat context when active tab changes
+  useEffect(() => {
+    setPersonaActiveTab(activeTab);
+  }, [activeTab, setPersonaActiveTab]);
+
+  // Cleanup chat context on unmount
+  useEffect(() => {
+    return () => {
+      setPersonaActiveTab(undefined);
+    };
+  }, [setPersonaActiveTab]);
 
   if (loading) {
     return (
