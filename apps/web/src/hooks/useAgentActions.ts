@@ -3,6 +3,7 @@ import { useStore } from '../store/useStore';
 import { useSessionStore } from '../store/sessionStore';
 import { useInsightStore } from '../store/insightStore';
 import { usePersonaStore } from '../store/personaStore';
+import { useStagedExtractionStore } from '../store/stagedExtractionStore';
 
 // Types for agent action payloads
 interface AddActivityPayload {
@@ -142,6 +143,15 @@ interface QueryInsightsPayload {
   insights: any[];
 }
 
+interface CreateStagedExtractionPayload {
+  type: 'insight' | 'workflow' | 'persona_update' | 'belief' | 'vocabulary';
+  sessionId: string;
+  roundId?: string;
+  data: any;
+  sourceText?: string;
+  timestamp?: string;
+}
+
 type AgentAction =
   | { action: 'addActivity'; payload: AddActivityPayload }
   | { action: 'addTask'; payload: AddTaskPayload }
@@ -159,6 +169,7 @@ type AgentAction =
   | { action: 'createActivity'; payload: CreateActivityPayload }
   | { action: 'createTask'; payload: CreateTaskPayload }
   | { action: 'createOperation'; payload: CreateOperationPayload }
+  | { action: 'createStagedExtraction'; payload: CreateStagedExtractionPayload }
   | { action: 'queryPersonas'; payload: QueryPersonasPayload }
   | { action: 'queryActivities'; payload: QueryActivitiesPayload }
   | { action: 'queryInsights'; payload: QueryInsightsPayload }
@@ -185,6 +196,7 @@ export function useAgentActions() {
   const { createSession } = useSessionStore();
   const { createInsight, insights } = useInsightStore();
   const { createPersona, personas, linkToActivity } = usePersonaStore();
+  const { createExtraction } = useStagedExtractionStore();
 
   const getCurrentProject = useCallback(() => {
     if (!currentProjectId) return null;
@@ -583,6 +595,18 @@ export function useAgentActions() {
           return true;
         }
 
+        case 'createStagedExtraction': {
+          const { type, sessionId, roundId, data, sourceText, timestamp } = actionData.payload;
+          createExtraction(sessionId, {
+            type,
+            roundId,
+            data,
+            sourceText,
+            timestamp,
+          });
+          return true;
+        }
+
         case 'queryPersonas': {
           // Query tools don't modify state - they just signal the agent wants to see data
           // The agent will see personas in the next context injection
@@ -628,6 +652,7 @@ export function useAgentActions() {
       createPersona,
       personas,
       linkToActivity,
+      createExtraction,
       getProjectContext,
     ]
   );
