@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { db } from '../db/index';
-import { stagedExtractions, insights, activities, tasks, operations, personas } from '../db/schema';
+import { stagedExtractions, insights, activities, tasks, operations, personas, sessions } from '../db/schema';
 import { eq } from 'drizzle-orm';
 
 const app = new Hono();
