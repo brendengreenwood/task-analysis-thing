@@ -13,6 +13,8 @@ import insightsRouter from './routes/insights';
 import activitiesRouter from './routes/activities';
 import tasksRouter from './routes/tasks';
 import operationsRouter from './routes/operations';
+import researchRoundsRouter from './routes/research-rounds';
+import stagedExtractionsRouter from './routes/staged-extractions';
 
 const app = new Hono<{ Bindings: HonoBindings; Variables: HonoVariables }>();
 
@@ -39,6 +41,8 @@ app.route('/api/insights', insightsRouter);
 app.route('/api/activities', activitiesRouter);
 app.route('/api/tasks', tasksRouter);
 app.route('/api/operations', operationsRouter);
+app.route('/api', researchRoundsRouter);
+app.route('/api/staged-extractions', stagedExtractionsRouter);
 
 // Chat endpoint for AI SDK streaming
 app.post('/chat/:agentId', async (c) => {

@@ -93,3 +93,69 @@ export const insights = sqliteTable('insights', {
   linkedEntityId: text('linked_entity_id'),
   createdAt: integer('created_at', { mode: 'timestamp' }).notNull(),
 });
+
+// Research Rounds - container for related research sessions
+export const researchRounds = sqliteTable('research_rounds', {
+  id: text('id').primaryKey(),
+  projectId: text('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  description: text('description'),
+  targetPersonaId: text('target_persona_id').references(() => personas.id),
+  status: text('status', { enum: ['active', 'synthesizing', 'complete'] }).default('active'),
+  createdAt: integer('created_at', { mode: 'timestamp' }).notNull(),
+  completedAt: integer('completed_at', { mode: 'timestamp' }),
+});
+
+// Session-Round junction (many-to-many)
+export const sessionRounds = sqliteTable('session_rounds', {
+  sessionId: text('session_id').notNull().references(() => sessions.id, { onDelete: 'cascade' }),
+  roundId: text('round_id').notNull().references(() => researchRounds.id, { onDelete: 'cascade' }),
+});
+
+// Staged Extractions - AI proposals that need review before promotion
+export const stagedExtractions = sqliteTable('staged_extractions', {
+  id: text('id').primaryKey(),
+  sessionId: text('session_id').notNull().references(() => sessions.id, { onDelete: 'cascade' }),
+  roundId: text('round_id').references(() => researchRounds.id, { onDelete: 'cascade' }),
+  projectId: text('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+
+  type: text('type', {
+    enum: ['insight', 'workflow', 'persona_update', 'belief', 'vocabulary']
+  }).notNull(),
+
+  // Flexible JSON structure - varies by type
+  data: text('data', { mode: 'json' }).notNull().$type<{
+    // For insights:
+    content?: string;
+    insightType?: 'observation' | 'pattern' | 'quote' | 'pain_point';
+    severity?: 'low' | 'medium' | 'high' | 'critical';
+
+    // For workflows:
+    activityName?: string;
+    tasks?: { name: string; operations: string[] }[];
+
+    // For persona updates:
+    field?: 'goals' | 'frustrations' | 'tools' | 'skills' | 'description';
+    value?: string;
+
+    // For beliefs:
+    belief?: string;
+    reality?: string;
+    isMismatch?: boolean;
+
+    // For vocabulary:
+    userTerm?: string;
+    systemTerm?: string;
+  }>(),
+
+  sourceText: text('source_text'), // Transcript excerpt this came from
+  timestamp: text('timestamp'), // Where in transcript
+
+  status: text('status', {
+    enum: ['pending', 'accepted', 'rejected', 'merged']
+  }).default('pending'),
+
+  promotedEntityId: text('promoted_entity_id'), // ID of real entity if accepted
+
+  createdAt: integer('created_at', { mode: 'timestamp' }).notNull(),
+});
