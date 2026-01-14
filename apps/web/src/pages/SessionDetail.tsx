@@ -1,12 +1,13 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { ChevronLeft, Calendar, Clock, User, Upload, FileText, MessageSquare, Quote, Lightbulb, Save } from 'lucide-react';
+import { ChevronLeft, Calendar, Clock, User, Upload, FileText, MessageSquare, Quote, Lightbulb, Save, Package } from 'lucide-react';
 import { InsightsSidebar } from '../components/sessions/InsightsSidebar';
+import { StagedExtractionsPanel } from '../components/sessions/StagedExtractionsPanel';
 import { Breadcrumbs } from '../components/Breadcrumbs';
 import { useStore } from '../store/useStore';
 import { useChatContext } from '../contexts/ChatContext';
 
-type ContentMode = 'notes' | 'transcript';
+type ContentMode = 'notes' | 'transcript' | 'staged';
 type InsightType = 'observation' | 'pattern' | 'quote' | 'pain_point';
 
 interface SessionData {
@@ -295,6 +296,17 @@ export const SessionDetail: React.FC = () => {
                 <MessageSquare className="w-3 h-3 inline mr-1" />
                 transcript
               </button>
+              <button
+                onClick={() => setMode('staged')}
+                className={`px-3 py-1 text-xs transition-colors ${
+                  mode === 'staged'
+                    ? 'bg-zinc-800 text-zinc-200'
+                    : 'text-zinc-500 hover:text-zinc-400'
+                }`}
+              >
+                <Package className="w-3 h-3 inline mr-1" />
+                staged extractions
+              </button>
             </div>
 
             {mode === 'transcript' && (
@@ -312,23 +324,27 @@ export const SessionDetail: React.FC = () => {
           </div>
 
           {/* Content area */}
-          <div className="flex-1 p-4 overflow-hidden">
-            <textarea
-              ref={contentRef}
-              value={mode === 'notes' ? notes : transcript}
-              onChange={(e) => {
-                if (mode === 'notes') setNotes(e.target.value);
-                else setTranscript(e.target.value);
-              }}
-              onMouseUp={handleTextSelection}
-              placeholder={
-                mode === 'notes'
-                  ? 'Take notes during or after the research session...'
-                  : 'Paste or upload a transcript with timestamps...'
-              }
-              className="w-full h-full bg-transparent text-sm text-zinc-300 placeholder-zinc-600 focus:outline-none resize-none font-mono leading-relaxed"
-            />
-          </div>
+          {mode === 'staged' ? (
+            <StagedExtractionsPanel sessionId={sessionId!} />
+          ) : (
+            <div className="flex-1 p-4 overflow-hidden">
+              <textarea
+                ref={contentRef}
+                value={mode === 'notes' ? notes : transcript}
+                onChange={(e) => {
+                  if (mode === 'notes') setNotes(e.target.value);
+                  else setTranscript(e.target.value);
+                }}
+                onMouseUp={handleTextSelection}
+                placeholder={
+                  mode === 'notes'
+                    ? 'Take notes during or after the research session...'
+                    : 'Paste or upload a transcript with timestamps...'
+                }
+                className="w-full h-full bg-transparent text-sm text-zinc-300 placeholder-zinc-600 focus:outline-none resize-none font-mono leading-relaxed"
+              />
+            </div>
+          )}
 
           {/* Action bar for selected text */}
           {selectedText && (
